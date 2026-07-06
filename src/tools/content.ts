@@ -5,7 +5,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { sacGet, sacPost, sacPatch, sacDelete } from "../auth/sac-client.js";
-import { getConfig, toolSuccess, toolError, buildODataQuery } from "./_helpers.js";
+import { getConfig, toolSuccess, toolError, buildODataQuery, toODataParams } from "./_helpers.js";
 
 export function registerContentTools(server: McpServer): void {
   // ── GET /api/v1/stories ─────────────────────────────────────────
@@ -123,23 +123,23 @@ TO FILTER STORIES BY USER OR TYPE use sac_filerepository_list instead, which sup
   // ── GET /api/v1/Resources ───────────────────────────────────────
   server.tool(
     "sac_resources_list",
-    "List resources via GET /api/v1/Resources (OData v2, returns XML/Atom format — not recommended for filtering). Use sac_filerepository_list for JSON responses with working OData $filter support.",
+    "List resources via GET /api/v1/Resources (OData v2, returns XML/Atom format — not recommended for filtering). Use sac_filerepository_list for JSON responses with working OData filter support.",
     {
-      $top: z.number().optional().default(20).describe("Max results (default 20)"),
-      $skip: z.number().optional().describe("Skip N results"),
-      $filter: z.string().optional().describe("OData filter"),
-      $orderby: z.string().optional().describe("e.g. 'name desc'"),
-      $select: z.string().optional().describe("Comma-separated fields"),
-      $expand: z.string().optional().describe("Expand related entities"),
-      $inlinecount: z.enum(["allpages", "none"]).optional().describe("Include total count"),
-      $format: z.enum(["json", "xml"]).optional().describe("Response format"),
+      top: z.number().optional().default(20).describe("Max results (default 20)"),
+      skip: z.number().optional().describe("Skip N results"),
+      filter: z.string().optional().describe("OData filter"),
+      orderby: z.string().optional().describe("e.g. 'name desc'"),
+      select: z.string().optional().describe("Comma-separated fields"),
+      expand: z.string().optional().describe("Expand related entities"),
+      inlinecount: z.enum(["allpages", "none"]).optional().describe("Include total count"),
+      format: z.enum(["json", "xml"]).optional().describe("Response format"),
     },
     async (args) => {
       try {
         const cfg = getConfig();
-        const top = args.$top ?? 20;
-        const queryArgs = { ...args, $top: top };
-        const qs = buildODataQuery(queryArgs as Record<string, string | number | boolean | undefined>);
+        const top = args.top ?? 20;
+        const queryArgs = { ...args, top };
+        const qs = buildODataQuery(toODataParams(queryArgs as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `/api/v1/Resources${qs}`);
 
         if (Array.isArray(result) && result.length > top) {
@@ -181,7 +181,7 @@ TO FILTER STORIES BY USER OR TYPE use sac_filerepository_list instead, which sup
   server.tool(
     "sac_filerepository_list",
     `List story types, enumerate content types, and filter file repository resources via GET /api/v1/filerepository/Resources.
-Use to list all story types (standard story, story template, analytic application), enumerate design experiences (Classic vs Optimized), or filter stories/apps by user, date, or type. OData $filter, $top, $orderby, $select, $count all work.
+Use to list all story types (standard story, story template, analytic application), enumerate design experiences (Classic vs Optimized), or filter stories/apps by user, date, or type. OData filter, top, orderby, select, count params (sent as $filter, $top, $orderby, $select, $count) all work.
 IMPORTANT — visibility scope:
   By default (applyManagePrivilege=false), only content the service account has Read access to is returned (typically a small subset of tenant content).
   Set applyManagePrivilege=true to get ALL tenant content (all users' private folders, public folders, workspaces) — requires the service account to have the "Manage" permission for Private Files and Public Files.
@@ -195,37 +195,37 @@ STORY TYPES — resourceSubtype and objectId encoding:
   Design experience is NOT in resourceSubtype — it is encoded in the objectId prefix:
     objectId prefix "t.D:" → Classic design experience (legacy)
     objectId prefix "t.B:" → Optimized design experience (recommended, newer)
-  To list story types: $select=name,resourceSubtype,objectId and $orderby=resourceSubtype asc — groups stories by subtype and lets you read the objectId prefix for design experience.
-Filter examples:
-  $filter=resourceType eq 'STORY' — all stories
-  $filter=resourceType eq 'STORY' and createdBy eq 'USERNAME' — stories by a specific user
-  $filter=resourceType eq 'STORY' and modifiedBy eq 'USERNAME' — stories last modified by user
-  $filter=resourceType eq 'STORY' and createdTime gt 2024-01-01T00:00:00Z — recently created
-WORKSPACE / TEAM FILES: To list all workspaces (team files spaces), filter by folderType eq 'INPUT_SCHEDULE' and workspaceId ne null. This returns exactly one entry per workspace with its workspaceId and workspaceName. Example: $filter=folderType eq 'INPUT_SCHEDULE' and workspaceId ne null with $select=workspaceId,workspaceName and $orderby=workspaceName asc.`,
+  To list story types: select="name,resourceSubtype,objectId" and orderby="resourceSubtype asc" — groups stories by subtype and lets you read the objectId prefix for design experience.
+Filter examples (value of the "filter" param):
+  resourceType eq 'STORY' — all stories
+  resourceType eq 'STORY' and createdBy eq 'USERNAME' — stories by a specific user
+  resourceType eq 'STORY' and modifiedBy eq 'USERNAME' — stories last modified by user
+  resourceType eq 'STORY' and createdTime gt 2024-01-01T00:00:00Z — recently created
+WORKSPACE / TEAM FILES: To list all workspaces (team files spaces), filter by folderType eq 'INPUT_SCHEDULE' and workspaceId ne null. This returns exactly one entry per workspace with its workspaceId and workspaceName. Example: filter="folderType eq 'INPUT_SCHEDULE' and workspaceId ne null" with select="workspaceId,workspaceName" and orderby="workspaceName asc".`,
     {
       applyManagePrivilege: z.boolean().optional().default(true).describe("true = return all tenant content (requires Manage permission); false = return only service account's own content. Default true for tenant-wide queries."),
-      $top: z.number().optional().default(20).describe("Max results (default 20)"),
-      $skip: z.number().optional().describe("Skip N results"),
-      $filter: z.string().optional().describe("OData filter expression. Filterable fields: resourceType, createdBy, modifiedBy, createdTime, modifiedTime, name, folderType"),
-      $orderby: z.string().optional().describe("e.g. 'createdTime desc' or 'name asc'"),
-      $select: z.string().optional().describe("Comma-separated fields to return"),
-      $count: z.boolean().optional().describe("Include total count in response (@odata.count)"),
+      top: z.number().optional().default(20).describe("Max results (default 20)"),
+      skip: z.number().optional().describe("Skip N results"),
+      filter: z.string().optional().describe("OData filter expression. Filterable fields: resourceType, createdBy, modifiedBy, createdTime, modifiedTime, name, folderType"),
+      orderby: z.string().optional().describe("e.g. 'createdTime desc' or 'name asc'"),
+      select: z.string().optional().describe("Comma-separated fields to return"),
+      count: z.boolean().optional().describe("Include total count in response (@odata.count)"),
     },
     async (args) => {
       try {
         const cfg = getConfig();
-        const top = args.$top ?? 20;
+        const top = args.top ?? 20;
         // Build query string manually using encodeURIComponent (%20 for spaces)
         // URLSearchParams encodes spaces as '+' which breaks OData $filter expressions
         const parts: string[] = [];
         const enc = encodeURIComponent;
         parts.push(`applyManagePrivilege=${(args.applyManagePrivilege ?? true).toString()}`);
         parts.push(`$top=${top}`);
-        if (args.$skip) parts.push(`$skip=${args.$skip}`);
-        if (args.$filter) parts.push(`$filter=${enc(args.$filter)}`);
-        if (args.$orderby) parts.push(`$orderby=${enc(args.$orderby)}`);
-        if (args.$select) parts.push(`$select=${enc(args.$select)}`);
-        if (args.$count) parts.push(`$count=true`);
+        if (args.skip) parts.push(`$skip=${args.skip}`);
+        if (args.filter) parts.push(`$filter=${enc(args.filter)}`);
+        if (args.orderby) parts.push(`$orderby=${enc(args.orderby)}`);
+        if (args.select) parts.push(`$select=${enc(args.select)}`);
+        if (args.count) parts.push(`$count=true`);
         const result = await sacGet(cfg, `/api/v1/filerepository/Resources?${parts.join("&")}`);
         return toolSuccess(result);
       } catch (err) {
@@ -239,21 +239,21 @@ WORKSPACE / TEAM FILES: To list all workspaces (team files spaces), filter by fo
     "sac_repositories_list",
     "List repositories. Supports OData query params.",
     {
-      $top: z.number().optional().default(20).describe("Max results (default 20)"),
-      $skip: z.number().optional().describe("Skip N results"),
-      $filter: z.string().optional().describe("OData filter"),
-      $orderby: z.string().optional().describe("e.g. 'name desc'"),
-      $select: z.string().optional().describe("Comma-separated fields"),
-      $expand: z.string().optional().describe("Expand related entities"),
-      $inlinecount: z.enum(["allpages", "none"]).optional().describe("Include total count"),
-      $format: z.enum(["json", "xml"]).optional().describe("Response format"),
+      top: z.number().optional().default(20).describe("Max results (default 20)"),
+      skip: z.number().optional().describe("Skip N results"),
+      filter: z.string().optional().describe("OData filter"),
+      orderby: z.string().optional().describe("e.g. 'name desc'"),
+      select: z.string().optional().describe("Comma-separated fields"),
+      expand: z.string().optional().describe("Expand related entities"),
+      inlinecount: z.enum(["allpages", "none"]).optional().describe("Include total count"),
+      format: z.enum(["json", "xml"]).optional().describe("Response format"),
     },
     async (args) => {
       try {
         const cfg = getConfig();
-        const top = args.$top ?? 20;
-        const queryArgs = { ...args, $top: top };
-        const qs = buildODataQuery(queryArgs as Record<string, string | number | boolean | undefined>);
+        const top = args.top ?? 20;
+        const queryArgs = { ...args, top };
+        const qs = buildODataQuery(toODataParams(queryArgs as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `/api/v1/Repositories${qs}`);
 
         if (Array.isArray(result) && result.length > top) {

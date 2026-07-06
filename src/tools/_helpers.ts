@@ -56,6 +56,33 @@ export function toolError(err: unknown): {
  * Build a query-string from a param map, dropping undefined values.
  * Returns "" (empty) when no params are defined, or "?key=val&…" otherwise.
  */
+/**
+ * MCP tool schema keys can't start with "$" (must match ^[a-zA-Z0-9_.-]{1,64}$),
+ * so OData tools expose these as plain names and translate them back here.
+ */
+const ODATA_PARAM_NAMES = new Set([
+  "top",
+  "skip",
+  "filter",
+  "orderby",
+  "select",
+  "expand",
+  "count",
+  "inlinecount",
+  "format",
+]);
+
+/** Map plain param names (top, filter, …) to their `$`-prefixed OData equivalents. */
+export function toODataParams(
+  params: Record<string, string | number | boolean | undefined>,
+): Record<string, string | number | boolean | undefined> {
+  const mapped: Record<string, string | number | boolean | undefined> = {};
+  for (const [k, v] of Object.entries(params)) {
+    mapped[ODATA_PARAM_NAMES.has(k) ? `$${k}` : k] = v;
+  }
+  return mapped;
+}
+
 export function buildODataQuery(
   params: Record<string, string | number | boolean | undefined>,
 ): string {

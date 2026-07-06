@@ -5,7 +5,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { sacGet, sacPost, sacDelete } from "../auth/sac-client.js";
-import { getConfig, toolSuccess, toolError, buildODataQuery } from "./_helpers.js";
+import { getConfig, toolSuccess, toolError, buildODataQuery, toODataParams } from "./_helpers.js";
 
 const ADMIN = "/api/v1/dataexport/administration";
 const PROVIDERS = "/api/v1/dataexport/providers";
@@ -204,12 +204,12 @@ export function registerDataExportTools(server: McpServer): void {
     "sac_export_admin_metadata",
     "Get OData metadata for admin service.",
     {
-      $format: z.enum(["JSON", "xml"]).optional().describe("Response format"),
+      format: z.enum(["JSON", "xml"]).optional().describe("Response format"),
     },
-    async ({ $format }) => {
+    async ({ format }) => {
       try {
         const cfg = getConfig();
-        const qs = $format ? `?$format=${$format}` : "";
+        const qs = format ? `?$format=${format}` : "";
         const result = await sacGet(cfg, `${ADMIN}/$metadata${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -226,12 +226,12 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $format: z.enum(["JSON", "xml"]).optional().describe("Response format"),
+      format: z.enum(["JSON", "xml"]).optional().describe("Response format"),
     },
-    async ({ namespace, provider, $format }) => {
+    async ({ namespace, provider, format }) => {
       try {
         const cfg = getConfig();
-        const qs = $format ? `?$format=${$format}` : "";
+        const qs = format ? `?$format=${format}` : "";
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/$metadata${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -266,13 +266,13 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $count: z.boolean().optional().describe("Include count"),
-      $format: z.string().optional().describe("json or text/csv"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      count: z.boolean().optional().describe("Include count"),
+      format: z.string().optional().describe("json or text/csv"),
       delimiter: z.string().optional().describe("CSV delimiter"),
       pagesize: z.number().optional().describe("Page size"),
       deltaid: z.string().optional().describe("Delta ID"),
@@ -282,7 +282,7 @@ export function registerDataExportTools(server: McpServer): void {
     async ({ namespace, provider, deltaid, externalid, trackChanges, delimiter, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const params = new URLSearchParams(qs ? qs.slice(1) : "");
         if (deltaid) params.set("deltaid", deltaid);
         if (externalid) params.set("externalid", externalid);
@@ -302,24 +302,24 @@ export function registerDataExportTools(server: McpServer): void {
 
   server.tool(
     "sac_export_get_fact_data_aggregation",
-    "Get aggregated fact data grouped by dimensions and measures. PREREQUISITE: call sac_import_get_model_metadata first to discover valid dimension and measure names for $select. Use $select for dims/measures. 'provider' is the model ID — resolve name→ID via sac_filerepository_list ($filter=name eq 'MODEL_NAME' and resourceType eq 'ANALYTIC_MODEL'). Namespace for analytic models is 'sac'.",
+    "Get aggregated fact data grouped by dimensions and measures. PREREQUISITE: call sac_import_get_model_metadata first to discover valid dimension and measure names for select. Use select for dims/measures. 'provider' is the model ID — resolve name→ID via sac_filerepository_list (filter=\"name eq 'MODEL_NAME' and resourceType eq 'ANALYTIC_MODEL'\"). Namespace for analytic models is 'sac'.",
     {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID (= model ID / resourceId)"),
-      $select: z.string().describe("Required: comma-separated dims and measures"),
-      $filter: z.string().optional().describe("OData filter"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $orderby: z.string().optional().describe("Order by"),
-      $count: z.boolean().optional().describe("Include count"),
-      $format: z.string().optional().describe("Response format"),
+      select: z.string().describe("Required: comma-separated dims and measures"),
+      filter: z.string().optional().describe("OData filter"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      orderby: z.string().optional().describe("Order by"),
+      count: z.boolean().optional().describe("Include count"),
+      format: z.string().optional().describe("Response format"),
       deltaid: z.string().optional().describe("Delta ID"),
       trackChanges: z.boolean().optional().describe("Create subscription"),
     },
     async ({ namespace, provider, deltaid, trackChanges, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const params = new URLSearchParams(qs ? qs.slice(1) : "");
         if (deltaid) params.set("deltaid", deltaid);
         const queryString = params.toString() ? `?${params.toString()}` : "";
@@ -341,18 +341,18 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $format: z.string().optional().describe("Response format"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      format: z.string().optional().describe("Response format"),
       deltaid: z.string().optional().describe("Delta ID"),
       trackChanges: z.boolean().optional().describe("Create subscription (initial load)"),
     },
     async ({ namespace, provider, deltaid, trackChanges, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const params = new URLSearchParams(qs ? qs.slice(1) : "");
         if (deltaid) params.set("deltaid", deltaid);
         const queryString = params.toString() ? `?${params.toString()}` : "";
@@ -376,18 +376,18 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $count: z.boolean().optional().describe("Include count"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      count: z.boolean().optional().describe("Include count"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ namespace, provider, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/MasterData${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -403,17 +403,17 @@ export function registerDataExportTools(server: McpServer): void {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
       dimension: z.string().describe("Dimension name (e.g. Account, Region)"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ namespace, provider, dimension, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/${dimension}Master${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -429,17 +429,17 @@ export function registerDataExportTools(server: McpServer): void {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
       dimension: z.string().describe("Dimension name"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ namespace, provider, dimension, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/${dimension}MasterWithHierarchy${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -456,18 +456,18 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $count: z.boolean().optional().describe("Include count"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      count: z.boolean().optional().describe("Include count"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ namespace, provider, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/AuditData${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -484,16 +484,16 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().default("sac_currency_tables").describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ namespace, provider, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/CurrencyTable${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -508,16 +508,16 @@ export function registerDataExportTools(server: McpServer): void {
     {
       namespace: z.string().default("sac_unit_conversion").describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ namespace, provider, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/${namespace}/${provider}/ConversionRates${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -533,17 +533,17 @@ export function registerDataExportTools(server: McpServer): void {
     "Get public dimension master data. Namespace: sac_public_dimensions.",
     {
       provider: z.string().describe("Provider ID"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      format: z.string().optional().describe("Response format"),
     },
     async ({ provider, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `${PROVIDERS}/sac_public_dimensions/${provider}/PublicDimensionData${qs}`);
         return toolSuccess(result);
       } catch (err) {
@@ -561,13 +561,13 @@ export function registerDataExportTools(server: McpServer): void {
       namespace: z.string().describe("Namespace ID"),
       provider: z.string().describe("Provider ID"),
       entitySet: z.string().describe("Entity set name"),
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N"),
-      $filter: z.string().optional().describe("OData filter"),
-      $select: z.string().optional().describe("Columns"),
-      $orderby: z.string().optional().describe("Order by"),
-      $count: z.boolean().optional().describe("Include count"),
-      $format: z.string().optional().describe("Response format"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N"),
+      filter: z.string().optional().describe("OData filter"),
+      select: z.string().optional().describe("Columns"),
+      orderby: z.string().optional().describe("Order by"),
+      count: z.boolean().optional().describe("Include count"),
+      format: z.string().optional().describe("Response format"),
       pagesize: z.number().optional().describe("Page size"),
       delimiter: z.string().optional().describe("CSV delimiter"),
       deltaid: z.string().optional().describe("Delta ID"),
@@ -577,7 +577,7 @@ export function registerDataExportTools(server: McpServer): void {
     async ({ namespace, provider, entitySet, deltaid, externalid, trackChanges, delimiter, pagesize, ...odata }) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(odata as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(odata as Record<string, string | number | boolean | undefined>));
         const params = new URLSearchParams(qs ? qs.slice(1) : "");
         if (deltaid) params.set("deltaid", deltaid);
         if (externalid) params.set("externalid", externalid);

@@ -5,21 +5,21 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { sacGet, sacPost } from "../auth/sac-client.js";
-import { getConfig, toolSuccess, toolError, buildODataQuery } from "./_helpers.js";
+import { getConfig, toolSuccess, toolError, buildODataQuery, toODataParams } from "./_helpers.js";
 
 export function registerTranslationTools(server: McpServer): void {
   server.tool(
     "sac_translation_list_artifacts",
     "List translatable artifacts.",
     {
-      $top: z.number().optional().describe("Max results"),
-      $skip: z.number().optional().describe("Skip N results"),
-      $filter: z.string().optional().describe("OData filter"),
+      top: z.number().optional().describe("Max results"),
+      skip: z.number().optional().describe("Skip N results"),
+      filter: z.string().optional().describe("OData filter"),
     },
     async (args) => {
       try {
         const cfg = getConfig();
-        const qs = buildODataQuery(args as Record<string, string | number | boolean | undefined>);
+        const qs = buildODataQuery(toODataParams(args as Record<string, string | number | boolean | undefined>));
         const result = await sacGet(cfg, `/api/v1/ts/artifacts/metadata${qs}`);
         return toolSuccess(result);
       } catch (err) {
